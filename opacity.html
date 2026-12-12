@@ -6,10 +6,10 @@
   <link rel="stylesheet" href="cross.css">
   <script>
     'use strict'
-    var scene, ctx, show, target1, target1rgba, origin1, alpha, abc, curPoint
+    var targetScene, targetCtx, originScene, originCtx, show, target1, target1rgba, origin1, alpha, abc, curPoint
 
-    function getPixelColor(x, y) {
-      var imageData = ctx.getImageData(x, y, 1, 1)
+    function getPixelColor(x, y, context) {
+      var imageData = (context || targetCtx).getImageData(x, y, 1, 1)
       var pixel = imageData.data
       var r = pixel[0]
       var g = pixel[1]
@@ -41,34 +41,32 @@
     }
 
     function drawTarget() {
-      ctx.drawImage(window.images[0], 0, 0)
+      targetCtx.clearRect(0, 0, targetScene.width, targetScene.height)
+      targetCtx.drawImage(window.images[0], 0, 0)
     }
 
     function clearPanel() {
-      ctx.beginPath()
-
-      ctx.rect(0, 59, scene.width, 80)
-      ctx.fillStyle = 'rgb(255, 255, 255)'
-      ctx.fill()
+      originCtx.clearRect(0, 0, originScene.width, originScene.height)
     }
     function drawOrigin() {
-      ctx.drawImage(window.images[1], 0, 60)
+      originCtx.clearRect(0, 0, originScene.width, originScene.height)
+      originCtx.drawImage(window.images[1], 0, 0)
     }
 
     function drawOverlay(rgba) {
-      ctx.beginPath()
+      originCtx.beginPath()
       let hh = 38
       window.orgPlist.forEach(it => {
-        if (it.py - 50 > hh) hh = it.py - 50
+        if (it.py - 60 > hh) hh = it.py - 60
       })
-      ctx.rect(5, 65, scene.width, hh)
-      ctx.fillStyle = rgba
-      ctx.fill()
+      originCtx.rect(5, 5, originScene.width, hh)
+      originCtx.fillStyle = rgba
+      originCtx.fill()
     }
     var clist = []
     function prefind() {
-      if (window.newPlist.length < 1 || window.orgPlist.length < 1) {
-        document.getElementById('output').innerText = '请先选择至少两个遮照前后对比的点'
+      if (window.newPlist.length < 1 || window.newPlist.length !== window.orgPlist.length) {
+        document.getElementById('output').innerText = '请为每组各选一个上方带遮罩点和下方原图点，并确保组数相同'
         return 0
       }
       window.pIndex = 0
@@ -80,7 +78,7 @@
       nrgb.style.backgroundColor = nrgb.innerText = target1rgba
 
       curPoint = window.orgPlist[window.pIndex]
-      origin1 = getPixelColor(curPoint.px, curPoint.py)
+      origin1 = getPixelColor(curPoint.px, curPoint.py - 60, originCtx)
       orgb.style.backgroundColor = orgb.innerText = origin1.rgba
       showCursor(curPoint.px)
       
@@ -171,7 +169,7 @@
         drawOverlay(rgba)
 
         curPoint = window.orgPlist[window.pIndex]
-        var dd = getPixelColor(curPoint.px, curPoint.py)
+        var dd = getPixelColor(curPoint.px, curPoint.py - 60, originCtx)
         var diff = absColorDiff(cc.rgba, dd.rgba) // cc.rgba === dd.rgba
         orgb.style.backgroundColor = orgb.innerText = cc.rgba
         if (diff < allowDiff) {
@@ -206,7 +204,7 @@
       drawOverlay(rgba)
 
       curPoint = window.orgPlist[window.pIndex]
-      var cc = getPixelColor(curPoint.px, curPoint.py)
+      var cc = getPixelColor(curPoint.px, curPoint.py - 60, originCtx)
       orgb.style.backgroundColor = orgb.innerText = cc.rgba
       let allowDiff = parseInt(document.getElementById('allowDiff').value)
       if (isNaN(allowDiff) || allowDiff < 0) {
@@ -271,7 +269,7 @@
     <div style="float: right;">容错值：<input id="allowDiff" type="number" value="3" onchange="updateAllowDiff()" style="width: 40px;"></div>
     <button onclick="init()">1. 首先初始化</button>
     <button onclick="prefind()" style="margin-left: 30px;">2. 根据第一对点过滤</button>
-    <button onclick="thenfilter()" style="margin-left: 30px;">3. 根据下一对点过滤</button>
+    <button onclick="thenfilter()" style="margin-left: 30px;">3. 根据下一组（同色上下点）过滤</button>
     <button onclick="clearAllCross()" style="margin-left: 50px;margin-bottom:10px;">清空下方蓝色十字点</button>
     <button onclick="resetAllCross()" style="margin-left: 20px;margin-bottom:10px;">恢复默认蓝色十字点</button>
   </div>
@@ -281,8 +279,10 @@
       <div class="line horizontal"></div>
     </div>
     <div id="delete-zone" title="拖到此区域可删除">Del</div>
-    <canvas id="canvas" width="800" height="150"></canvas>
+    <div class="canvas-row"><canvas id="targetCanvas" width="800" height="60"></canvas></div>
+    <div id="originRow" class="canvas-row"><canvas id="originCanvas" width="800" height="90"></canvas></div>
   </div>
+    <div>配对规则：上下同色十字为一组，按从左到右依次过滤（浅蓝为第 1 组）。</div>
   <div>show:</div>
   <div style="padding-bottom: 10px; padding-left: 50px;">
     <div id="show" style="min-width: 30px;height: 30">&nbsp;</div>
@@ -306,7 +306,12 @@
   <style>
     canvas {
       /* border: 1px solid blue; */
+      display: block;
     }
+    #targetCanvas { height: 60px; }
+    #originRow { height: 90px; }
+    .cross .vertical { border-right-color: var(--point-color, #1683d4); }
+    .cross .horizontal { border-bottom-color: var(--point-color, #1683d4); }
   </style>
 
 
@@ -333,9 +338,8 @@
     }
 
     function drawImages() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height); // 清空画布
       if (window.images[0]) drawTarget();
-      if (window.images[1]) drawOrigin();
+      if (window.images[1]) { clearPanel(); drawOrigin(); }
     }
 
     document.getElementById('img1').addEventListener('change', function () {
@@ -379,6 +383,8 @@
     window.orgPlist = []
     window.newPlist = []
     function updatePoints() {
+      window.newPlist = [];
+      window.orgPlist = [];
       points.forEach(point => {
         if (point.py <= 62) {
           newPlist.push(point);
@@ -389,6 +395,9 @@
       newPlist.sort((a, b) => a.px - b.px);
       orgPlist.sort((a, b) => a.px - b.px);
       localStorage.setItem('points', JSON.stringify(window.points));
+      const groupColors = ['#9bd8f5', '#1683d4', '#0756a5', '#63b7a8', '#e59d3b', '#9a72c7', '#df6f7b', '#526a7a'];
+      newPlist.forEach((point, index) => document.querySelectorAll('.cross[data-id="' + point.id + '"]').forEach(el => el.style.setProperty('--point-color', groupColors[index % groupColors.length])));
+      orgPlist.forEach((point, index) => document.querySelectorAll('.cross[data-id="' + point.id + '"]').forEach(el => el.style.setProperty('--point-color', groupColors[index % groupColors.length])));
     }
     updatePoints()
 
@@ -518,9 +527,11 @@
     window.addEventListener('DOMContentLoaded', () => {
       window.points.forEach(p => createCross(p));
 
-      scene = document.getElementById('canvas')
-      ctx = scene.getContext('2d', { willReadFrequently: true })
-      ctx.imageSmoothingEnabled = false
+      targetScene = document.getElementById('targetCanvas')
+      targetCtx = targetScene.getContext('2d', { willReadFrequently: true })
+      originScene = document.getElementById('originCanvas')
+      originCtx = originScene.getContext('2d', { willReadFrequently: true })
+      targetCtx.imageSmoothingEnabled = originCtx.imageSmoothingEnabled = false
       show = document.getElementById('show')
       orgb = document.getElementById('orgb')
       nrgb = document.getElementById('nrgb')
