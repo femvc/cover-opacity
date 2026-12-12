@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+
+<head>
+  <meta charset="UTF-8">
+  <title>globalAlpha 属性</title>
+  <link rel="stylesheet" href="cross.css">
+  <script>
+    'use strict'
+    var scene, ctx, show, target1, target1rgba, origin1, alpha, abc, curPoint
+
+    function getPixelColor(x, y) {
+      var imageData = ctx.getImageData(x, y, 1, 1)
+      var pixel = imageData.data
+      var r = pixel[0]
+      var g = pixel[1]
+      var b = pixel[2]
+      var a = pixel[3] / 255
+      a = Math.round(a * 100) / 100
+      var rHex = r.toString(16)
+      if (r < 16) { rHex = '0' + rHex }
+      var gHex = g.toString(16)
+      if (g < 16) { gHex = '0' + gHex }
+      var bHex = b.toString(16)
+      if (b < 16) { bHex = '0' + bHex }
+      var rgbaColor = 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'
+      var rgbColor = 'rgb(' + r + ',' + g + ',' + b + ')'
+      var hexColor = '#' + rHex + gHex + bHex
+
+      show.style.backgroundColor = rgbaColor
+      show.innerText = rgbaColor
+
+      return {
+        rgba: rgbaColor,
+        rgb: rgbColor,
+        hex: hexColor,
+        r: r,
+        g: g,
+        b: b,
+        a: a
+      }
+    }
+
+    function drawTarget() {
+      ctx.drawImage(window.images[0], 0, 0)
+    }
+
+    function clearPanel() {
+      ctx.beginPath()
+
+      ctx.rect(0, 59, scene.width, 80)
+      ctx.fillStyle = 'rgb(255, 255, 255)'
+      ctx.fill()
+    }
+    function drawOrigin() {
+      ctx.drawImage(window.images[1], 0, 60)
+    }
+
+    function drawOverlay(rgba) {
+      ctx.beginPath()
+      let hh = 38
+      window.orgPlist.forEach(it => {
+        if (it.py - 50 > hh) hh = it.py - 50
+      })
+      ctx.rect(5, 65, scene.width, hh)
+      ctx.fillStyle = rgba
+      ctx.fill()
+    }
+    var clist = []
+    function prefind() {
+      if (window.newPlist.length < 1 || window.orgPlist.length < 1) {
+        document.getElementById('output').innerText = '请先选择至少两个遮照前后对比的点'
+        return 0
+      }
+      window.pIndex = 0
+      document.getElementById('loading').style.display = 'block'
+      
+      let curPoint = window.newPlist[window.pIndex]
+      target1 = getPixelColor(curPoint.px, curPoint.py)
+      target1rgba = target1.rgba
+      nrgb.style.backgroundColor = nrgb.innerText = target1rgba
+
+      curPoint = window.orgPlist[window.pIndex]
+      origin1 = getPixelColor(curPoint.px, curPoint.py)
+      orgb.style.backgroundColor = orgb.innerText = origin1.rgba
+      showCursor(curPoint.px)
+      
+      window.setTimeout(doPrefind, 40)
+    }
+    function doPrefind() {
+      var start = target1
+      for (var aa = alpha; aa > 0; aa--) {
+        var matched = findMatched(start, aa)
+        if (matched.length < 1) continue
+
+        start = matched[matched.length - 1]
+      }
+      console.log(clist)
+      console.log('finished')
+      document.getElementById('output').innerText = 'finished. ' + clist.length + ' found.'
+      document.getElementById('loading').style.display = 'none'
+    }
+
+    function findMatched(start, aa) {
+      var rgba = ''
+      var matched = []
+      // 注：这里的11是经过试验后的经验值，即透明度每减少1%，通常R，G，B值减少（即颜色加深）在11以内
+      for (var r1 = 0; r1 < 13; r1++) {
+        var rr = target1.r > origin1.r ? start.r + r1 : start.r - r1
+        if (rr > 255 || rr < 0) { r1 = 14; continue }
+        for (var g1 = 0; g1 < 13; g1++) {
+          var gg = target1.g > origin1.g ? start.g + g1 : start.g - g1
+          if (gg > 255 || gg < 0) { g1 = 14; continue }
+          for (var b1 = 0; b1 < 13; b1++) {
+            var bb = target1.b > origin1.b ? start.b + b1 : start.b - b1
+            if (bb > 255 || bb < 0) { b1 = 14; continue }
+
+            rgba = 'rgba(' + rr + ',' + gg + ',' + bb + ',' + aa / 100 + ')'
+            if (clist.includes(rgba)) continue
+            if (checkColor(rgba)) {
+              clist.push(rgba)
+              matched.push({
+                r: rr,
+                g: gg,
+                b: bb,
+                a: aa / 100
+              })
+            }
+          }
+        }
+      }
+      return matched
+    }
+    window.result2 = []
+    function thenfilter () {
+      window.pIndex++;
+      document.getElementById('loading').style.display = 'block'
+      window.setTimeout(doThenfilter, 40)
+    }
+    function doThenfilter() {
+      if (pIndex >= window.newPlist.length) {
+        document.getElementById('output').innerText = '没有更多点了' + (window.result2.length > 0 ? ' => 最佳遮罩层色: ' + window.result2[0].rgba + ';' : '')
+        return 0
+      }
+      document.getElementById('output').innerText = '...'
+      var result = []
+      window.result2 = []
+      // clist = [
+      //   'rgba(110,167,220,0.65)',
+      //   'rgba(111,167,220,0.66)',
+      //   'rgba(111,167,221,0.66)',
+      //   'rgba(111,168,220,0.66)',
+      //   'rgba(111,168,221,0.66)',
+      //   'rgba(112,167,220,0.66)',
+      //   'rgba(112,167,221,0.66)',
+      //   'rgba(112,168,220,0.66)',
+      //   'rgba(112,168,221,0.66)',
+      //   'rgba(112,169,223,0.65)'
+      // ]
+      curPoint = window.newPlist[window.pIndex]
+      var cc = getPixelColor(curPoint.px, curPoint.py)
+      showCursor(curPoint.px)
+      nrgb.style.backgroundColor = nrgb.innerText = cc.rgba
+      let allowDiff = parseInt(document.getElementById('allowDiff').value)
+      if (isNaN(allowDiff) || allowDiff < 0) {
+        allowDiff = 3
+        document.getElementById('allowDiff').value = allowDiff
+      }
+      clist.forEach(function (rgba) {
+        clearPanel()
+        drawOrigin()
+        drawOverlay(rgba)
+
+        curPoint = window.orgPlist[window.pIndex]
+        var dd = getPixelColor(curPoint.px, curPoint.py)
+        var diff = absColorDiff(cc.rgba, dd.rgba) // cc.rgba === dd.rgba
+        orgb.style.backgroundColor = orgb.innerText = cc.rgba
+        if (diff < allowDiff) {
+          result.push(rgba)
+          result2.push({
+            rgba,
+            diff,
+          })
+        }
+      })
+      result2.sort((a, b) => a.diff - b.diff)
+      console.log(result2)
+      clist = result
+      console.log(result2)
+      document.getElementById('loading').style.display = 'none'
+      document.getElementById('output').innerText = 'then ' + result2.length + ' found. ' + (result2.length > 0 ? '=> 最佳遮罩层色: ' + result2[0].rgba + ';' : '')
+    }
+
+    function absColorDiff(rgba1, rgba2) {
+      var c1 = rgba1.replace(/rgba\(|\)/g, '').split(',')
+      var c2 = rgba2.replace(/rgba\(|\)/g, '').split(',')
+      return Math.abs(c1[0] - c2[0]) + Math.abs(c1[1] - c2[1]) + Math.abs(c1[2] - c2[2])
+    }
+
+    // var px = 80
+    // var py = 80
+    window.pIndex = 0;
+
+    function checkColor(rgba) {
+      clearPanel()
+      drawOrigin()
+      drawOverlay(rgba)
+
+      curPoint = window.orgPlist[window.pIndex]
+      var cc = getPixelColor(curPoint.px, curPoint.py)
+      orgb.style.backgroundColor = orgb.innerText = cc.rgba
+      let allowDiff = parseInt(document.getElementById('allowDiff').value)
+      if (isNaN(allowDiff) || allowDiff < 0) {
+        allowDiff = 3
+        document.getElementById('allowDiff').value = allowDiff
+      }
+      var result = absColorDiff(cc.rgba, target1rgba) // cc.rgba === target1rgba
+      if (result < allowDiff) {
+        console.log(rgba)
+        use.style.backgroundColor = use.innerText = rgba
+        abc = 123
+      }
+
+      // if (!sign) rr = gg = bb = aa = 1000
+      return result < 6
+    }
+
+    var orgb, nrgb
+    function init() {
+      drawTarget()
+      alpha = 100
+      clearPanel()
+      drawOrigin()
+    }
+
+    function showCursor(xx) {
+      let cursor = document.getElementById('cursor');
+      cursor.style.left = xx + 'px';
+      cursor.style.top = '130px';
+    }
+
+    function updateAllowDiff() {
+      let allowDiff = parseInt(document.getElementById('allowDiff').value)
+      if (isNaN(allowDiff) || allowDiff < 0) {
+        allowDiff = 3
+        document.getElementById('allowDiff').value = allowDiff
+      }
+      localStorage.setItem('allowDiff', allowDiff);
+    }
+  </script>
+</head>
+
+<body style="">
+  <div id="loading" class="loading" style="display: none; position: absolute;left: 50%;"><img src="loading_16.gif"
+      alt=""></div>
+  <div>
+    <h2>选择两张图片</h2>
+    <table>
+      <tr>
+        <td>带遮照图：</td>
+        <td><input type="file" id="img1" accept="image/*"></td>
+        <td><img id="preview1" style="max-height: 50px;" src="color2.png" alt="预览1"></td>
+      </tr>
+      <tr>
+        <td>原图（无遮照）：</td>
+        <td><input type="file" id="img2" accept="image/*"></td>
+        <td><img id="preview2" style="max-height: 50px;" src="color1.png" alt="预览2"></td>
+      </tr>
+    </table>
+  </div>
+  <div style=" margin-top: 20px; margin-left: 30px; padding-bottom: 30px;">
+    <div style="float: right;">容错值：<input id="allowDiff" type="number" value="3" onchange="updateAllowDiff()" style="width: 40px;"></div>
+    <button onclick="init()">1. 首先初始化</button>
+    <button onclick="prefind()" style="margin-left: 30px;">2. 根据第一对点过滤</button>
+    <button onclick="thenfilter()" style="margin-left: 30px;">3. 根据下一对点过滤</button>
+    <button onclick="clearAllCross()" style="margin-left: 50px;margin-bottom:10px;">清空下方蓝色十字点</button>
+    <button onclick="resetAllCross()" style="margin-left: 20px;margin-bottom:10px;">恢复默认蓝色十字点</button>
+  </div>
+  <div id="pos" style="/* border: 1px solid #ddd; */font-size: 0;display: inline-block;">
+    <div class="cross" id="cursor" style="left: 100%; top: 0px; color: red;">
+      <div class="line vertical"></div>
+      <div class="line horizontal"></div>
+    </div>
+    <div id="delete-zone" title="拖到此区域可删除">Del</div>
+    <canvas id="canvas" width="800" height="150"></canvas>
+  </div>
+  <div>show:</div>
+  <div style="padding-bottom: 10px; padding-left: 50px;">
+    <div id="show" style="min-width: 30px;height: 30">&nbsp;</div>
+  </div>
+  <div>output:</div>
+  <div style="padding-bottom: 10px; padding-left: 50px;">
+    <div id="output" style="min-width: 30px;height: 30; color: #333;">&nbsp;</div>
+  </div>
+  <div>带遮照图点:</div>
+  <div style="padding-bottom: 10px; padding-left: 50px;">
+    <div id="nrgb" style="min-width: 30px;height: 30; color: #333;">&nbsp;</div>
+  </div>
+  <div>原图的点:</div>
+  <div style="padding-bottom: 10px; padding-left: 50px;">
+    <div id="orgb" style="min-width: 30px;height: 30; color: #333;">&nbsp;</div>
+  </div>
+  <div>遮照色测试:</div>
+  <div style="padding-bottom: 10px; padding-left: 50px;">
+    <div id="use" style="min-width: 30px;height: 30; color: #333;">&nbsp;</div>
+  </div>
+  <style>
+    canvas {
+      /* border: 1px solid blue; */
+    }
+  </style>
+
+
+  <script>
+    window.images = [document.querySelector('#preview1'), document.querySelector('#preview2')];
+
+    function handleImage(fileInput, index, yPosition) {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const dataUrl = e.target.result;
+        // 显示预览图
+        document.getElementById(`preview${index + 1}`).src = dataUrl;
+        const img = new Image();
+        img.onload = function () {
+          window.images[index] = img;
+          drawImages();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function drawImages() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height); // 清空画布
+      if (window.images[0]) drawTarget();
+      if (window.images[1]) drawOrigin();
+    }
+
+    document.getElementById('img1').addEventListener('change', function () {
+      handleImage(this, 0, 0);
+    });
+
+    document.getElementById('img2').addEventListener('change', function () {
+      handleImage(this, 1, 60);
+    });
+  </script>
+
+
+  <script>
+    // 初始化数据
+    // window.points = [
+    //   { id: 1001, px: 0, py: 0 },
+    //   { id: 1002, px: 80, py: 60 },
+    //   { id: 1003, px: 120, py: 60 }
+    // ];
+    if (!localStorage.getItem('points')) {
+      window.points = [
+        { id: 1001, px: 31, py: 21 }, 
+        { id: 1002, px: 29, py: 77 }, 
+        { id: 1003, px: 70, py: 22 }, 
+        { id: 1004, px: 70, py: 79 }, 
+        { id: 1005, px: 119, py: 17 }, 
+        { id: 1006, px: 118, py: 89 }, 
+        { id: 1007, px: 167, py: 26 }, 
+        { id: 1008, px: 164, py: 78 }, 
+        { id: 1009, px: 220, py: 27 }, 
+        { id: 1010, px: 219, py: 85 }, 
+        { id: 1011, px: 267, py: 19 }, 
+        { id: 1012, px: 268, py: 79 }, 
+        { id: 1013, px: 317, py: 22 }, 
+        { id: 1014, px: 317, py: 77 }, 
+        { id: 1015, px: 381, py: 25 }, 
+        { id: 1016, px: 381, py: 90 }]
+    } else {
+      window.points = JSON.parse(localStorage.getItem('points'));
+    }
+    window.orgPlist = []
+    window.newPlist = []
+    function updatePoints() {
+      points.forEach(point => {
+        if (point.py <= 62) {
+          newPlist.push(point);
+        } else {
+          orgPlist.push(point);
+        }
+      });
+      newPlist.sort((a, b) => a.px - b.px);
+      orgPlist.sort((a, b) => a.px - b.px);
+      localStorage.setItem('points', JSON.stringify(window.points));
+    }
+    updatePoints()
+
+    let nextId = 1001;
+    window.points.forEach(it => {
+      if (it.id >= nextId) nextId = it.id + 1
+    });
+
+    const pos = document.getElementById('pos');
+    function createCross(point) {
+      const cross = document.createElement('div');
+      cross.className = 'cross';
+      cross.style.left = point.px + 'px';
+      cross.style.top = point.py + 'px';
+      cross.dataset.id = point.id;
+
+      const vLine = document.createElement('div');
+      vLine.className = 'line vertical';
+      const hLine = document.createElement('div');
+      hLine.className = 'line horizontal';
+
+      cross.appendChild(vLine);
+      cross.appendChild(hLine);
+
+      addDragBehavior(cross, point.id);
+      pos.appendChild(cross);
+    }
+
+    function clearAllCross() {
+      window.points = [];
+      nextId = 1001;
+      updatePoints();
+
+      document.querySelectorAll('.cross[data-id]').forEach(cross => {
+        pos.removeChild(cross);
+      });
+    }
+    function resetAllCross() {
+      window.points = [
+        { id: 1001, px: 31, py: 21 }, 
+        { id: 1002, px: 29, py: 77 }, 
+        { id: 1003, px: 70, py: 22 }, 
+        { id: 1004, px: 70, py: 79 }, 
+        { id: 1005, px: 119, py: 17 }, 
+        { id: 1006, px: 118, py: 89 }, 
+        { id: 1007, px: 167, py: 26 }, 
+        { id: 1008, px: 164, py: 78 }, 
+        { id: 1009, px: 220, py: 27 }, 
+        { id: 1010, px: 219, py: 85 }, 
+        { id: 1011, px: 267, py: 19 }, 
+        { id: 1012, px: 268, py: 79 }, 
+        { id: 1013, px: 317, py: 22 }, 
+        { id: 1014, px: 317, py: 77 }, 
+        { id: 1015, px: 381, py: 25 }, 
+        { id: 1016, px: 381, py: 90 }]
+      updatePoints()
+      window.points.forEach(p => createCross(p));
+    }
+
+    function addDragBehavior(el, id) {
+      let offsetX, offsetY;
+      let dragging = false;
+
+      el.addEventListener('mousedown', function (e) {
+        dragging = true;
+        offsetX = e.offsetX;
+        offsetY = e.offsetY;
+        document.body.style.userSelect = 'none';
+        e.stopPropagation();
+      });
+
+      document.addEventListener('mousemove', function (e) {
+        if (!dragging) return;
+
+        const rect = pos.getBoundingClientRect();
+        let x = e.clientX - rect.left - offsetX;
+        let y = e.clientY - rect.top - offsetY;
+
+        x = Math.max(0, Math.min(x, pos.clientWidth - 1));
+        y = Math.max(0, Math.min(y, pos.clientHeight - 1));
+
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+
+        const point = window.points.find(p => p.id == id);
+        if (point) {
+          point.px = x;
+          point.py = y;
+          updatePoints();
+        }
+      });
+
+      document.addEventListener('mouseup', function () {
+        if (!dragging) return;
+        dragging = false;
+        document.body.style.userSelect = '';
+
+        const x = parseInt(el.style.left);
+        const y = parseInt(el.style.top);
+
+        const deleteThresholdX = pos.clientWidth - 10;
+        const deleteThresholdY = pos.clientHeight - 10;
+
+        if (x >= deleteThresholdX && y >= deleteThresholdY) {
+          // 删除元素和数据
+          pos.removeChild(el);
+          window.points = window.points.filter(p => p.id != id);
+          updatePoints()
+        }
+      });
+    }
+
+    pos.addEventListener('dblclick', function (e) {
+      const rect = pos.getBoundingClientRect();
+      const x = e.clientX - rect.left - 1;
+      const y = e.clientY - rect.top - 2;
+
+      const clampedX = Math.max(0, Math.min(x, pos.clientWidth - 9));
+      const clampedY = Math.max(0, Math.min(y, pos.clientHeight - 9));
+
+      const point = { id: nextId++, px: clampedX, py: clampedY };
+      window.points.push(point);
+      updatePoints()
+      createCross(point);
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      window.points.forEach(p => createCross(p));
+
+      scene = document.getElementById('canvas')
+      ctx = scene.getContext('2d', { willReadFrequently: true })
+      ctx.imageSmoothingEnabled = false
+      show = document.getElementById('show')
+      orgb = document.getElementById('orgb')
+      nrgb = document.getElementById('nrgb')
+      
+      if (localStorage.getItem('allowDiff')) {
+        document.getElementById('allowDiff').value = localStorage.getItem('allowDiff')
+      }
+    });
+  </script>
+
+
+</body>
+
+</html>
